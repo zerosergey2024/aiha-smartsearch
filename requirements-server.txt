@@ -1,0 +1,6 @@
+# Python 3.12, VPS without PyTorch/E5 to keep 4 GiB server stable.
+streamlit==1.67.0
+rapidfuzz>=3.0,<4.0
+requests>=2.31,<3.0
+lxml>=5.0,<7.0
+pytest>=8.0,<10.0

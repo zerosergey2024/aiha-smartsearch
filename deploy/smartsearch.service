@@ -1,0 +1,25 @@
+[Unit]
+Description=AIha SmartSearch Streamlit demo
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=smartsearch
+Group=smartsearch
+WorkingDirectory=/opt/aiha-smartsearch
+EnvironmentFile=/etc/aiha-smartsearch.env
+Environment=HOME=/var/lib/aiha-smartsearch
+ExecStart=/opt/aiha-smartsearch/.venv/bin/python -m streamlit run app.py --server.address=127.0.0.1 --server.port=8501 --server.headless=true --browser.gatherUsageStats=false
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/opt/aiha-smartsearch/data /var/lib/aiha-smartsearch
+MemoryMax=1500M
+
+[Install]
+WantedBy=multi-user.target
