@@ -64,6 +64,8 @@ def render_latest(result: dict, prefix: str = 'last'):
     st.markdown('### Что понял агент')
     st.write(intent.get('intent_summary') or 'Интерпретация не сформирована')
     st.caption('Категория: ' + (intent.get('category') or 'не определена'))
+    if quality.get('fallback_rule_class'):
+        st.caption('Резервная проверка назначения: ' + str(quality['fallback_rule_class']) + ' (по тексту запроса, без LLM)')
     if intent.get('constraints'):
         st.write('**Условия покупателя:** ' + ' · '.join(intent['constraints']))
     c1, c2, c3 = st.columns(3)
@@ -87,6 +89,19 @@ def render_latest(result: dict, prefix: str = 'last'):
         st.warning('Достоверно подходящих товаров не найдено. Не добавляем случайные позиции ради количества.')
     for i, product in enumerate(products, 1):
         render_product(product, i, prefix + '_product')
+    unverified = quality.get('unverified_signature_options') or []
+    if not products and unverified:
+        st.subheader('СЭД, для которых нужно проверить электронную подпись')
+        st.warning('Системы документооборота найдены по назначению, но в каталоге не '
+                   'подтверждены юридически значимое подписание и обмен с внешними '
+                   'контрагентами. Это НЕ рекомендации к покупке.')
+        for i, product in enumerate(unverified, 1):
+            with st.container(border=True):
+                st.write('**' + str(product.get('name') or 'СЭД') + '**')
+                st.caption(str(product.get('category') or ''))
+                st.write('Требуется подтверждение поддержки электронной подписи, '
+                         'юридической значимости и согласования с контрагентами.')
+                softline_link(str(product.get('url') or ''), prefix + f'_unverified_{i}')
 
     comparisons = consultation.get('comparison') or []
     if comparisons:
@@ -130,6 +145,8 @@ def render_latest(result: dict, prefix: str = 'last'):
             'primary_ids': quality.get('primary_ids', []),
             'related_ids': quality.get('related_ids', []),
             'manual_review_count': quality.get('manual_review_count'),
+            'unverified_signature_count': len(quality.get('unverified_signature_options') or []),
+            'fallback_rule_class': quality.get('fallback_rule_class', ''),
             'intent_usage': intent.get('usage', {}),
             'rerank_usage': quality.get('usage', {}),
             'total_usage': total_token_usage(result),
@@ -208,6 +225,7 @@ with tab_search:
         provider = 'deepseek' if PUBLIC else 'ollama'
         requested_mode = search_mode
         permitted = True
+        fallback_cause = ''
         encoder = data = None
         if SEMANTIC_ENABLED and requested_mode != 'lexical' and Path(DEFAULT_INDEX).is_file():
             try:
@@ -217,16 +235,20 @@ with tab_search:
         if PUBLIC:
             if not HAS_DEEPSEEK:
                 permitted = False
+                fallback_cause = 'Не настроен ключ DeepSeek'
             else:
                 # One interpretation + one optional rerank. A quota admission
                 # is reserved atomically before any network call.
                 try:
                     permitted = reserve_paid_calls(2 if requested_mode == 'quality' else 1)
-                except Exception:
+                    if not permitted:
+                        fallback_cause = 'Исчерпана дневная квота обращений к DeepSeek'
+                except Exception as exc:
                     permitted = False
+                    fallback_cause = 'Ошибка учёта квоты: ' + type(exc).__name__
         with st.spinner('Понимаем потребность → ищем товары → проверяем назначение…'):
             if not permitted:
-                st.warning('Лимит облачных запросов исчерпан или API недоступно. Включён резервный поиск по правилам.')
+                st.warning((fallback_cause or 'LLM недоступна') + '. Включён резервный поиск по тексту и смыслу с функциональным фильтром.')
                 output = legacy_result_as_quality(
                     query, segment=segment_map[buyer_type], db=DEFAULT_DB,
                     index=DEFAULT_INDEX if SEMANTIC_ENABLED else Path('data/no_index.npz'),

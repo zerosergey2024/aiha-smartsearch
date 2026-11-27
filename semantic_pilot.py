@@ -137,6 +137,52 @@ def _primary_candidate(name: str, category: str, intent: IntentResult) -> bool:
     n, cat = normalize(name), normalize(category)
     if _ancillary_title(name):
         return False
+    # Hardware/storage need must never silently become a licence for NAS,
+    # backup software or an option module. Embedding similarity and a name
+    # containing "NAS" do not prove that the offered SKU is an appliance.
+    # Deliberately do not run this gate for explicit software procurement.
+    buyer_text = normalize(' '.join((intent.original_query, intent.intent_summary,
+                                     *intent.constraints)))
+    product_class = normalize(' '.join((intent.category, intent.product_type)))
+    explicit_storage = bool(re.search(
+        r'(?<!\w)nas(?!\w)|сетев\w* хранилищ|'
+        r'файлов\w* сервер|локальн\w* сервер|сервер\w* в офис\w*',
+        buyer_text + ' ' + product_class))
+    shared_files_local = (
+        'общий доступ' in buyer_text and
+        any(w in buyer_text for w in ('файл', 'документ')) and
+        any(w in buyer_text for w in ('локальн', 'в офисе', 'хранен')) and
+        any(w in product_class for w in ('сервер', 'хранилищ', 'nas'))
+    )
+    physical_server_class = (
+        any(w in product_class for w in ('серверн оборудован', 'rack сервер',
+                                        'стоечн сервер', 'физическ сервер')) and
+        any(w in buyer_text for w in ('сервер', 'оборудован', 'стойк'))
+    )
+    software_requested = bool(re.search(
+        r'нужн\w*\s+(?:программ\w*\s+обеспечен\w*|по\s+для|лицензи\w*)|'
+        r'хотим\s+купить\s+(?:по|лицензи\w*)',
+        normalize(intent.original_query)))
+    if (explicit_storage or shared_files_local or physical_server_class) and not software_requested:
+        category_is_software = any(w in cat for w in (
+            'программное обеспечение', 'программ для', 'программы для',
+            'программное', 'software', 'лицензии', 'по для'))
+        title_is_licence = bool(re.search(
+            r'лицензи\w*|\blicen[sc]e\b|\blicense\b|\boption\b|'
+            r'обновлен\w*|дополнител\w* модул\w*|\bper tb\b', n))
+        if category_is_software or title_is_licence:
+            return False
+    # A companion reminder/calendar/report FOR an existing CRM is not a CRM.
+    # Name-based role check runs for all retrieval/fallback paths, independently
+    # of whether the second LLM pass succeeds. No vendor/product IDs involved.
+    crm_need = (bool(re.search(r'(?<!\w)(?:crm|срм)(?!\w)', wanted, re.I)) or
+                ('клиент' in wanted and any(x in wanted for x in ('продаж', 'сделк', 'менеджер'))))
+    crm_extension = bool(re.search(
+        r'(?i)\b(?:reminder|calendar|notification|report(?:ing)?|'
+        r'integration|connector|synchroniz\w*|dashboard|plugin)\b'
+        r'.{0,110}\bfor\b.{0,110}\bcrm\b', name))
+    if crm_need and crm_extension:
+        return False
     # Product-role gate: category membership and cosine similarity do not
     # turn engineering PLM or OCR into a general task or document system.
     team_tasks = ('задач' in wanted and any(w in wanted for w in

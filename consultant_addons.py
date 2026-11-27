@@ -28,16 +28,21 @@ class AdjacentNeed:
 _BACKUP = AdjacentNeed(
     category='Программное обеспечение для резервного копирования',
     need='Резервное копирование рабочих файлов',
-    reason='Дополняет антивирусную защиту: помогает решить отдельную задачу сохранности и восстановления файлов.',
+    reason=('Если необходимо отдельно сохранять резервные копии рабочих файлов, можно рассмотреть '
+            'полную лицензию программы резервного копирования. Это самостоятельная потребность; '
+            'совместимость, тип лицензии и состав защищаемых данных требуют проверки.'),
     prefer=('standard', 'стандарт', 'рабоч', 'desktop', 'handy backup', 'файлов'),
     avoid=('server', 'сервер', 'tape', 'ленточ', 'sql', 'db ', 'виртуальн', 'сервис', 'переход'),
+    require_title_any=('backup', 'бэкап', 'резервн', 'acronis', 'акронис'),
 )
 _PDF = AdjacentNeed(
     category='Программное обеспечение для работы с документами',
     need='Работа с PDF-документами',
-    reason='Может дополнить офисный пакет инструментами обработки PDF; необходимость зависит от документооборота компании.',
+    reason=('Если сотрудники отдельно редактируют PDF-файлы вне системы электронного документооборота, '
+            'можно рассмотреть PDF-инструмент. Необходимость отдельного ПО следует уточнить.'),
     prefer=('pdf', 'редактор'),
     avoid=('техподдержк', 'обновлен', 'переход'),
+    require_title_any=('pdf', 'пдф'),
 )
 _KNOWLEDGE_BASE = AdjacentNeed(
     category='Программное обеспечение для управления бизнесом',
@@ -81,6 +86,25 @@ def _adjacent_needs(intent: dict) -> tuple[AdjacentNeed, ...]:
                                    buyer_words + ' ' + purpose))
     if team and task_workflow:
         return (_KNOWLEDGE_BASE, _TEAM_MEETINGS)
+    # Do not recommend a small generic UPS for a physical server without
+    # measured electrical demand; PSU nameplate ratings are not consumption.
+    # Nor is a desktop backup licence validated for a network NAS, and a
+    # PDF editor is not automatically needed to store company documents.
+    storage_hardware = (
+        any(w in purpose for w in ('серверное оборудование', 'rack сервер',
+                                   'сетевое хранилище', 'системы хранения',
+                                   'серверы и системы хранения')) or
+        (any(w in buyer_words + ' ' + purpose for w in
+             ('сервер', 'сетевое хранилище', 'nas')) and
+         any(w in buyer_words + ' ' + purpose for w in
+             ('локальное размещение', 'локальный сервер', 'в офисе',
+              'общий доступ к файлам', 'хранение рабочих документов')))
+    )
+    explicit_software = bool(re.search(
+        r'нужн\w*\s+(?:программ\w*\s+обеспечен\w*|по\s+для|лицензи\w*)',
+        buyer_words))
+    if storage_hardware and not explicit_software:
+        return ()
     if re.search(r'антивир|защит.{0,25}(вирус|рабоч|endpoint)|endpoint secur', purpose):
         return (_BACKUP,)
     if re.search(r'офисн|office|документ|текстов.{0,15}редактор', purpose):
@@ -96,8 +120,14 @@ def _candidate_rank(name: str, plan: AdjacentNeed) -> float:
     if plan.require_title_any and not any(normalize(term) in title
                                           for term in plan.require_title_any):
         return -100
-    if any(w in title for w in ('продление', 'техподдерж', 'обновление лицензии',
-                                 'продлить', 'переход на', 'подписка на поддержку')):
+    # Upgrade/renewal SKUs can only be used by existing customers who own
+    # the qualifying base licence. Never advertise them as a new independent
+    # purchase; this is a hard exclusion, not a weighted preference.
+    if any(w in title for w in (
+            'продлен', 'продлить', 'renewal', 'renew ', 'renew-',
+            'обновл', 'апгрейд', 'upgrade', 'upg ', 'update',
+            'переход на', 'с версии', 'техподдерж', 'техническая поддержка',
+            'подписка на поддержку')):
         return -100
     score = 0.0
     for term in plan.prefer:
