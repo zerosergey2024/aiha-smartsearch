@@ -1,0 +1,26 @@
+[Unit]
+Description=AIha SmartSearch RC (staging, NOT public)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=smartsearch
+Group=smartsearch
+WorkingDirectory=/opt/aiha-smartsearch-rc
+EnvironmentFile=/etc/aiha-smartsearch.env
+Environment=HOME=/var/lib/aiha-smartsearch
+Environment=HF_HOME=/var/lib/aiha-smartsearch/huggingface
+ExecStart=/usr/bin/env SMARTSEARCH_PUBLIC=1 SMARTSEARCH_ENABLE_SEMANTIC=1 SMARTSEARCH_SEARCH_MODE=quality SMARTSEARCH_DAILY_LLM_LIMIT=10 /opt/aiha-smartsearch-rc/.venv/bin/python -m streamlit run app_quality.py --server.address=127.0.0.1 --server.port=8505 --server.headless=true --browser.gatherUsageStats=false
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=15
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectHome=true
+ProtectSystem=full
+ReadWritePaths=/opt/aiha-smartsearch-rc/data /var/lib/aiha-smartsearch
+MemoryMax=2800M
+
+[Install]
+WantedBy=multi-user.target

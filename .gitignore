@@ -28,3 +28,12 @@ models/
 # OS
 Thumbs.db
 .DS_Store
+*.py[cod]
+!.env.example
+data/*.sqlite
+data/*.sqlite-*
+data/*.npz
+data/*_integrity.json
+data/*quality*.json
+data/*stage*.json
+*.log

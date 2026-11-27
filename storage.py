@@ -93,3 +93,12 @@ def recent_events(path: Path = DEFAULT_LOG_DB, limit: int = 30) -> list[dict]:
        primary_count, alternative_count, related_count,
        elapsed_seconds, total_tokens, llm_fallback
        FROM search_events ORDER BY id DESC LIMIT ?''', (limit,))
+
+
+def provider_summary(path: Path = DEFAULT_LOG_DB) -> list[dict]:
+    """Public-safe aggregate metrics. Never exposes a buyer's query."""
+    return _query(path, """SELECT provider, COUNT(*) AS searches,
+        SUM(CASE WHEN primary_count = 0 THEN 1 ELSE 0 END) AS without_primary,
+        COALESCE(ROUND(AVG(elapsed_seconds), 2), 0) AS avg_seconds,
+        COALESCE(SUM(llm_fallback), 0) AS fallbacks
+        FROM search_events GROUP BY provider ORDER BY searches DESC, provider ASC""")
